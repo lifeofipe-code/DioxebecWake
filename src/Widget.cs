@@ -99,8 +99,16 @@ namespace Dioxebec.Wake
                 SavePosition();
                 Invalidate();
             });
-            miStartup = new ToolStripMenuItem("Start with Windows", null, delegate
+            // Store (MSIX) version: startup is a Windows setting (StartupTask in the manifest),
+            // so open Settings > Apps > Startup instead of writing the Run key.
+            bool packaged = Native.IsPackaged;
+            miStartup = new ToolStripMenuItem(packaged ? "Start with Windows..." : "Start with Windows", null, delegate
             {
+                if (packaged)
+                {
+                    try { System.Diagnostics.Process.Start("ms-settings:startupapps"); } catch { }
+                    return;
+                }
                 Settings.StartWithWindows = !Settings.StartWithWindows;
             });
             ToolStripMenuItem miExit = new ToolStripMenuItem("Exit", null, delegate { Close(); });
@@ -110,7 +118,7 @@ namespace Dioxebec.Wake
                 miShow.Text = Visible ? "Hide widget" : "Show widget";
                 miMini.Text = mini ? "Restore" : "Minimize";
                 miCollapse.Text = mode == Mode.Collapsed ? "Expand" : "Collapse (buttons only)";
-                miStartup.Checked = Settings.StartWithWindows;
+                miStartup.Checked = !packaged && Settings.StartWithWindows;
             };
 
             trayIcon = Brand.MakeIcon(Math.Max(SystemInformation.SmallIconSize.Width, 16));

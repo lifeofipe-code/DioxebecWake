@@ -66,6 +66,23 @@ namespace Dioxebec.Wake
 
     static class Native
     {
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        static extern int GetCurrentPackageFullName(ref int length, System.Text.StringBuilder name);
+
+        // True when running as the Microsoft Store (MSIX) version.
+        public static bool IsPackaged
+        {
+            get
+            {
+                try
+                {
+                    int len = 0;
+                    return GetCurrentPackageFullName(ref len, null) != 15700; // APPMODEL_ERROR_NO_PACKAGE
+                }
+                catch { return false; } // API missing on very old Windows
+            }
+        }
+
         [DllImport("kernel32.dll")]
         public static extern uint SetThreadExecutionState(uint flags);
         public const uint ES_CONTINUOUS = 0x80000000, ES_SYSTEM_REQUIRED = 0x1, ES_DISPLAY_REQUIRED = 0x2;

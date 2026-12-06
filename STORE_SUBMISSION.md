@@ -1,26 +1,21 @@
 # Microsoft Store submission – Dioxebec Wake 1.2.0
 
-Copy-paste values for Partner Center (product ID 9P40FMJNCR8L). The Store hosts an
-EXE app by linking to your installer, so publish the GitHub release **first**.
+Copy-paste values for Partner Center (product ID 9P40FMJNCR8L). This product is an
+**MSIX** product: you upload `dist\DioxebecWake_1.2.0.0_x64.msix`. The Store signs MSIX
+packages itself, so no code-signing certificate is needed. (The GitHub release keeps the
+EXE installer with the wizard.)
 
 ## 0. Before you submit
 
-1. **Sign the installer.** The Store requires the installer and the app inside it to be
-   signed with a code-signing certificate from a certificate authority in the Microsoft
-   Trusted Root Program. Unsigned EXEs are rejected. Options:
-   - **Azure Trusted Signing** (cheapest; monthly subscription, identity check by Microsoft), or
-   - an OV/EV code-signing certificate from a CA such as DigiCert, Sectigo or SSL.com.
-
-   Then build signed:
+1. Copy **Package/Identity/Name**, **Package/Identity/Publisher** and
+   **Package/Properties/PublisherDisplayName** from **Product management > Product Identity**
+   into `msix\identity.psd1`.
+2. Build the package:
    ```powershell
-   $env:SIGN_CERT_THUMBPRINT = "<your certificate thumbprint>"
-   .\build.ps1
+   .\make-msix.ps1
    ```
-   (For Azure Trusted Signing, sign `obj\DioxebecWake.exe` and then `dist\DioxebecWakeSetup.exe` with their signtool
-   command, or ask Claude to adapt `Invoke-Sign` in `build.ps1`.)
-2. **Create GitHub release `v1.2.0`** and attach `dist\DioxebecWakeSetup.exe` (and `dist\SHA256SUMS.txt`).
-   Its download link is your Store package URL. Never replace the file in an existing release:
-   for a new version, make a new release (v1.2.1, …) and update the URL in Partner Center.
+3. For each Store update, raise `Version` in `msix\identity.psd1` (1.2.1.0, 1.3.0.0, ...;
+   the last number must stay 0).
 
 ## 1. Pricing and availability
 
@@ -38,7 +33,7 @@ EXE app by linking to your installer, so publish the GitHub release **first**.
   `https://github.com/lifeofipe-code/DioxebecWake/blob/main/PRIVACY.md`
 - Website: `https://dioxebec.com/`
 - Support contact: your support email or the repo's Issues page
-- Product declarations: no special hardware, no restricted capabilities
+- Product declarations: leave defaults
 
 ## 3. Age ratings (IARC questionnaire)
 
@@ -48,21 +43,22 @@ unrestricted internet, no chat). Expected rating: **Everyone / 3+**.
 
 ## 4. Packages
 
-| Field | Value |
-|---|---|
-| Package URL | `https://github.com/lifeofipe-code/DioxebecWake/releases/download/v1.2.0/DioxebecWakeSetup.exe` |
-| Architecture | **x64** (the app is .NET Framework AnyCPU, so it also runs on x86 and Arm64; add those if Partner Center offers them) |
-| App type | **EXE** |
-| Installer parameters / silent switch | `/S` |
-| Language | English (United States) |
+1. Delete any failed upload (e.g. a `.exe`) first.
+2. Drag `dist\DioxebecWake_1.2.0.0_x64.msix` onto the upload box.
+3. Device family availability: tick **Windows 10/11 Desktop** only.
 
-Return codes: the installer returns **0 = success** and **1 = install failed**.
-Keep 0 as success, map 1 to the generic "Installation failure" scenario, and leave the
-other default codes as they are (the installer never returns them).
+## Submission options – restricted capability
 
-The installer is per-user (no admin rights), closes a running copy before upgrading,
-creates a Start Menu shortcut and registers an uninstaller in **Settings → Apps**
-(`QuietUninstallString` = `DioxebecWake.exe /uninstall /S`).
+The package declares `runFullTrust` (every desktop app packaged as MSIX does). If Partner
+Center asks why, paste:
+```
+Dioxebec Wake is a desktop (Win32) app packaged as MSIX. runFullTrust is required to run the
+desktop executable: it shows an always-on-top widget and tray icon and calls
+SetThreadExecutionState to keep the PC awake. It does not access the network or user data.
+```
+
+The Store version starts with Windows only if the user enables it in
+**Settings > Apps > Startup** (the tray menu's "Start with Windows..." opens that page).
 
 ## 5. Store listing (English)
 

@@ -14,6 +14,7 @@ namespace Dioxebec.Wake
     {
         static void Main(string[] args)
         {
+            if (args[0] == "msix") { Msix(args[1], args[2]); return; }
             using (Bitmap logo = new Bitmap(args[0]))
             {
                 // Small sizes: crop off the "DIOXEBEC" wordmark (bottom ~14%) so the
@@ -50,6 +51,49 @@ namespace Dioxebec.Wake
                 File.WriteAllBytes(args[2], Render(logo, full, uw, uh));
             }
         }
+
+        // MSIX visual assets (usage: IconGen msix <logo.png> <outdir>). Uses the emblem
+        // (logo without the wordmark) on a transparent background.
+        static void Msix(string logoPath, string outDir)
+        {
+            Directory.CreateDirectory(outDir);
+            int[] scales = { 100, 125, 150, 200, 400 };
+            using (Bitmap logo = new Bitmap(logoPath))
+            {
+                Rectangle emblem = new Rectangle(0, 0, logo.Width, (int)(logo.Height * 0.86));
+                foreach (int sc in scales)
+                {
+                    Write(outDir, "Square44x44Logo.scale-" + sc, Padded(logo, emblem, 44 * sc / 100, 0.04f));
+                    Write(outDir, "Square150x150Logo.scale-" + sc, Padded(logo, emblem, 150 * sc / 100, 0.16f));
+                    Write(outDir, "StoreLogo.scale-" + sc, Padded(logo, emblem, 50 * sc / 100, 0.04f));
+                }
+                // taskbar / Start / file-explorer sizes, plated and unplated
+                foreach (int t in new int[] { 16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256 })
+                {
+                    byte[] png = Padded(logo, emblem, t, 0.02f);
+                    Write(outDir, "Square44x44Logo.targetsize-" + t, png);
+                    Write(outDir, "Square44x44Logo.targetsize-" + t + "_altform-unplated", png);
+                    Write(outDir, "Square44x44Logo.targetsize-" + t + "_altform-lightunplated", png);
+                }
+            }
+        }
+
+        static byte[] Padded(Bitmap logo, Rectangle src, int size, float pad)
+        {
+            using (Bitmap bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb))
+            {
+                using (Graphics g = Graphics.FromImage(bmp))
+                using (MemoryStream inner = new MemoryStream(Render(logo, src, Math.Max(1, (int)(size * (1 - 2 * pad))), Math.Max(1, (int)(size * (1 - 2 * pad))))))
+                using (Bitmap ib = new Bitmap(inner))
+                {
+                    g.Clear(Color.Transparent);
+                    g.DrawImage(ib, (size - ib.Width) / 2, (size - ib.Height) / 2, ib.Width, ib.Height);
+                }
+                using (MemoryStream ms = new MemoryStream()) { bmp.Save(ms, ImageFormat.Png); return ms.ToArray(); }
+            }
+        }
+
+        static void Write(string dir, string name, byte[] png) { File.WriteAllBytes(Path.Combine(dir, name + ".png"), png); }
 
         // Draws src (fitted, centred, aspect kept) onto a transparent w x h canvas.
         static byte[] Render(Bitmap logo, Rectangle src, int w, int h)
