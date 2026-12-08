@@ -15,6 +15,18 @@ namespace Dioxebec.Wake
         static void Main(string[] args)
         {
             if (args[0] == "msix") { Msix(args[1], args[2]); return; }
+            if (args[0] == "tiles")
+            {
+                // Store display images (usage: IconGen tiles <logo.png> <outdir>): emblem, transparent.
+                Directory.CreateDirectory(args[2]);
+                using (Bitmap logo = new Bitmap(args[1]))
+                {
+                    Rectangle emblem = new Rectangle(0, 0, logo.Width, (int)(logo.Height * 0.86));
+                    foreach (int sz in new int[] { 300, 150, 71 })
+                        Write(args[2], "app-tile-" + sz + "x" + sz, Padded(logo, emblem, sz, 0.06f));
+                }
+                return;
+            }
             using (Bitmap logo = new Bitmap(args[0]))
             {
                 // Small sizes: crop off the "DIOXEBEC" wordmark (bottom ~14%) so the

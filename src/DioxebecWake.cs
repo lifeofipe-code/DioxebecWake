@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.IO;
+using System.Management;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -14,8 +15,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Dioxebec Wake")]
 [assembly: AssemblyCompany("dioXebec")]
 [assembly: AssemblyCopyright("dioXebec")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 namespace Dioxebec.Wake
 {
@@ -94,6 +95,73 @@ namespace Dioxebec.Wake
 
         [DllImport("user32.dll")]
         public static extern bool SetForegroundWindow(IntPtr hwnd);
+    }
+
+    // Built-in (laptop) screen brightness via WMI. Black screen turns it to the minimum so the
+    // backlight doesn't glow through the black, and restores it on wake. The level before
+    // dimming is saved in settings so a crash or forced exit still gets it restored next start.
+    // External monitors don't support this and are simply left alone.
+    static class Brightness
+    {
+        static readonly object sync = new object();
+        static volatile bool wantDim;
+        static int saved = -1;
+
+        public static void Dim() { wantDim = true; ThreadPool.QueueUserWorkItem(delegate { Apply(); }); }
+        public static void Restore() { wantDim = false; ThreadPool.QueueUserWorkItem(delegate { Apply(); }); }
+        public static void RestoreNow() { wantDim = false; Apply(); }
+
+        // Reads the latest wanted state under the lock, so quick on/off clicks end up correct.
+        static void Apply()
+        {
+            lock (sync)
+            {
+                if (wantDim)
+                {
+                    if (saved >= 0) return;
+                    int cur = Get();
+                    if (cur <= 0) return;
+                    saved = cur;
+                    Settings.SetInt("DimmedFrom", cur);
+                    Set(0);
+                }
+                else
+                {
+                    int v = saved >= 0 ? saved : Settings.GetInt("DimmedFrom", -1);
+                    if (v < 0) return;
+                    Set(v);
+                    saved = -1;
+                    Settings.SetInt("DimmedFrom", -1);
+                }
+            }
+        }
+
+        static int Get()
+        {
+            try
+            {
+                using (ManagementObjectSearcher q = new ManagementObjectSearcher(@"root\WMI",
+                           "SELECT CurrentBrightness FROM WmiMonitorBrightness WHERE Active=TRUE"))
+                using (ManagementObjectCollection items = q.Get())
+                    foreach (ManagementObject o in items)
+                        using (o) return Convert.ToInt32(o["CurrentBrightness"]);
+            }
+            catch { }
+            return -1;
+        }
+
+        static void Set(int level)
+        {
+            try
+            {
+                using (ManagementObjectSearcher q = new ManagementObjectSearcher(@"root\WMI",
+                           "SELECT * FROM WmiMonitorBrightnessMethods WHERE Active=TRUE"))
+                using (ManagementObjectCollection items = q.Get())
+                    foreach (ManagementObject o in items)
+                        using (o) o.InvokeMethod("WmiSetBrightness", new object[] { (uint)1, (byte)level });
+            }
+            catch { }
+        }
     }
 
     static class Settings

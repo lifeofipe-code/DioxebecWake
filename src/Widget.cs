@@ -132,6 +132,7 @@ namespace Dioxebec.Wake
             tray.Visible = true;
 
             ApplyPower();
+            Brightness.Restore(); // in case a previous run exited while dimmed
             SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
         }
 
@@ -297,6 +298,7 @@ namespace Dioxebec.Wake
             if (black) return;
             black = true;
             ApplyPower();
+            Brightness.Dim();
             StartAnim();
 
             Screen[] screens = Screen.AllScreens;
@@ -347,6 +349,7 @@ namespace Dioxebec.Wake
                 foreach (BlackForm bf in forms) { bf.AllowClose = true; bf.Close(); bf.Dispose(); }
             }
             ApplyPower();
+            Brightness.Restore();
             StartAnim();
         }
 
@@ -684,6 +687,7 @@ namespace Dioxebec.Wake
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             ExitBlack();
+            Brightness.RestoreNow(); // synchronously, before the process ends
             SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
             Native.SetThreadExecutionState(Native.ES_CONTINUOUS); // let Windows sleep normally again
             tray.Visible = false;

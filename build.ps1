@@ -28,7 +28,7 @@ Invoke-Csc /target:exe /out:obj\IconGen.exe /r:System.Drawing.dll src\IconGen.cs
 if ($LASTEXITCODE) { throw "IconGen failed" }
 
 $common = @('/target:winexe', '/optimize+', '/win32icon:obj\app.ico', '/win32manifest:src\app.manifest',
-            '/resource:obj\logo.png,logo.png', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll')
+            '/resource:obj\logo.png,logo.png', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:System.Management.dll')
 
 Invoke-Csc @common /out:obj\DioxebecWake.exe src\DioxebecWake.cs src\Widget.cs src\Shared.cs
 Invoke-Sign obj\DioxebecWake.exe

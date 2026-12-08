@@ -14,8 +14,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Dioxebec Wake")]
 [assembly: AssemblyCompany("dioXebec")]
 [assembly: AssemblyCopyright("dioXebec")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 namespace Dioxebec.Wake
 {
@@ -116,7 +116,7 @@ namespace Dioxebec.Wake
             {
                 k.SetValue("DisplayName", AppName);
                 k.SetValue("DisplayIcon", ExePath + ",0");
-                k.SetValue("DisplayVersion", "1.2.0");
+                k.SetValue("DisplayVersion", "1.3.0");
                 k.SetValue("Publisher", "dioXebec");
                 k.SetValue("InstallLocation", Dir);
                 k.SetValue("UninstallString", "\"" + ExePath + "\" /uninstall");
