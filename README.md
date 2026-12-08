@@ -5,7 +5,7 @@
 **Keep your PC awake.** A tiny floating widget for Windows with two switches:
 
 - **Keep PC awake** stops Windows from going to sleep and from turning off the screen.
-- **Black screen** turns the whole display black while the PC keeps running. Your mouse pointer and the widget stay visible. **Click anywhere** to bring the screen back (moving the mouse or typing won't wake it).
+- **Turn off screen** switches the display off while the PC keeps running. Move the mouse or press a key to turn it back on.
 
 <p align="center"><img src="store-assets/screenshots/1-keep-awake.png" width="720"></p>
 
@@ -15,7 +15,6 @@
 - **Drag** it anywhere and **resize** it from any corner (or Ctrl + mouse wheel).
 - Three views: **Full**, **Buttons only** (just the two switches) and **Minimized** (a small logo button with a status dot).
 - Tray icon with Show/Hide, Collapse, Minimize, Reset size and position, Start with Windows and Exit.
-- Covers every monitor in Black screen mode.
 - Remembers its position, size, view and your Keep awake choice.
 - No admin rights, no internet, no data collected. Under 1 MB.
 
@@ -52,7 +51,7 @@ To sign the binaries, set `SIGN_CERT_THUMBPRINT` (or `SIGN_PFX` and `SIGN_PFX_PA
 | Path | Contents |
 |---|---|
 | `src/DioxebecWake.cs` | App entry point, settings, uninstaller |
-| `src/Widget.cs` | The widget and the black screen overlay |
+| `src/Widget.cs` | The widget, Keep awake and Turn off screen |
 | `src/Setup.cs` | Installation wizard and silent installer |
 | `src/Shared.cs` | Theme colours, drawing helpers, logo |
 | `src/IconGen.cs` | Build tool: makes the .ico from `assets/logo.png` |
@@ -61,6 +60,8 @@ To sign the binaries, set `SIGN_CERT_THUMBPRINT` (or `SIGN_PFX` and `SIGN_PFX_PA
 ## How it works
 
 Keep awake uses the Windows `SetThreadExecutionState` API (`ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED`), the same mechanism video players use. When you turn it off or exit the app, Windows goes back to its normal sleep settings. Nothing is changed in your power plan.
+
+Turn off screen sends the standard `SC_MONITORPOWER` command to switch the display off and keeps only `ES_SYSTEM_REQUIRED`, so the PC stays awake. Windows turns the display back on at the next mouse move or key press, and the app flips the switch back off when it sees the display come back.
 
 ## Privacy
 

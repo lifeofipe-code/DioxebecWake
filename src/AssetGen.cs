@@ -27,7 +27,7 @@ namespace Dioxebec.Wake
             Bitmap fullSmall = Widget(0, true, false, 1.6f);
             Bitmap collapsed = Widget(1, true, false, 1.6f);
             Bitmap mini = Widget(2, true, false, 1.6f);
-            Bitmap blackOn = Widget(0, true, true, 1.6f);
+            Bitmap offOn = Widget(0, true, true, 2.2f);
             string setupPath = Path.Combine(outDir, "_setup.png");
             Bitmap setup = File.Exists(setupPath) ? new Bitmap(setupPath) : null;
 
@@ -62,14 +62,13 @@ namespace Dioxebec.Wake
                 }
             });
 
-            // 3 - black screen
-            Save(Path.Combine(shots, "3-black-screen.png"), 1920, 1080, delegate(Graphics g, int w, int h)
+            // 3 - turn off screen
+            Save(Path.Combine(shots, "3-screen-off.png"), 1920, 1080, delegate(Graphics g, int w, int h)
             {
-                g.Clear(Color.Black);
-                Centered(g, "Black screen: the display goes dark, your PC stays on.", 30, Color.FromArgb(120, 120, 140), 90, false);
-                Centered(g, "Click anywhere to bring it back.", 30, Color.FromArgb(120, 120, 140), 140, false);
-                Card(g, blackOn, new Point(w - blackOn.Width - 24, h - blackOn.Height - 24));
-                Pointer(g, new PointF(w * 0.46f, h * 0.52f), 2.2f);
+                Background(g, w, h);
+                Header(g);
+                Headline(g, "Screen off. PC on.", "Turns the display fully off while your PC\nkeeps running. Move the mouse or press a\nkey to turn it back on.", 120, 360);
+                Card(g, offOn, new Point(w - offOn.Width - 100, (h - offOn.Height) / 2 + 40));
             });
 
             // 4 - installer
@@ -139,9 +138,9 @@ namespace Dioxebec.Wake
         }
 
 #if !SETUP
-        static Bitmap Widget(int mode, bool awake, bool blackOn, float zoom)
+        static Bitmap Widget(int mode, bool awake, bool screenOffOn, float zoom)
         {
-            using (WidgetForm f = new WidgetForm(mode, awake, blackOn, zoom)) return Snap(f);
+            using (WidgetForm f = new WidgetForm(mode, awake, screenOffOn, zoom)) return Snap(f);
         }
 
         delegate void Painter(Graphics g, int w, int h);

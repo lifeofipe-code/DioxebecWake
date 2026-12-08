@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
@@ -25,7 +26,7 @@ namespace Dioxebec.Wake
         float k;          // s * z
         Font textFont, headFont;
 
-        readonly System.Windows.Forms.Timer animTimer, blackTimer;
+        readonly System.Windows.Forms.Timer animTimer, screenTimer;
         readonly NotifyIcon tray;
         readonly ContextMenuStrip menu;
         readonly ToolStripMenuItem miShow, miMini, miCollapse, miStartup;
@@ -33,7 +34,7 @@ namespace Dioxebec.Wake
 
         Mode mode = Mode.Full, lastMode = Mode.Full; // lastMode: what Restore returns to
         bool mini { get { return mode == Mode.Mini; } }
-        bool keepAwake, black, dwmRounded;
+        bool keepAwake, screenOff, dwmRounded;
         float knob0, knob1;
         string hover = "";
 
@@ -41,9 +42,9 @@ namespace Dioxebec.Wake
         int corner;            // 0 TL, 1 TR, 2 BL, 3 BR
         Point downCursor, downLocation, anchor;
 
-        BlackForm[] blackForms;
-        int blackStartTick;
-        bool blackArmed;
+        int screenOffTick;
+        bool offSent, displayWentOff;
+        IntPtr powerNotify = IntPtr.Zero;
 
         public WidgetForm()
         {
@@ -74,9 +75,9 @@ namespace Dioxebec.Wake
             animTimer.Interval = 15;
             animTimer.Tick += delegate { AnimTick(); };
 
-            blackTimer = new System.Windows.Forms.Timer();
-            blackTimer.Interval = 100;
-            blackTimer.Tick += delegate { BlackTick(); };
+            screenTimer = new System.Windows.Forms.Timer();
+            screenTimer.Interval = 100;
+            screenTimer.Tick += delegate { ScreenTick(); };
 
             menu = new ContextMenuStrip();
             miShow = new ToolStripMenuItem("Hide widget", null, delegate { if (Visible) Hide(); else ShowWidget(); });
@@ -132,13 +133,12 @@ namespace Dioxebec.Wake
             tray.Visible = true;
 
             ApplyPower();
-            Brightness.Restore(); // in case a previous run exited while dimmed
             SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
         }
 
         // Preview-only: used by the build's asset generator (AssetGen) to render Store
         // screenshots. No tray icon, no settings, no power changes.
-        internal WidgetForm(int previewMode, bool awake, bool blackOn, float zoom)
+        internal WidgetForm(int previewMode, bool awake, bool screenOffOn, float zoom)
         {
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
@@ -148,8 +148,8 @@ namespace Dioxebec.Wake
             using (Graphics g = CreateGraphics()) s = g.DpiX / 96f;
             z = zoom; k = s * z;
             mode = (Mode)previewMode;
-            keepAwake = awake; black = blackOn;
-            knob0 = awake ? 1 : 0; knob1 = blackOn ? 1 : 0;
+            keepAwake = awake; screenOff = screenOffOn;
+            knob0 = awake ? 1 : 0; knob1 = screenOffOn ? 1 : 0;
             RebuildFonts();
             ClientSize = CurrentSize();
         }
@@ -186,6 +186,8 @@ namespace Dioxebec.Wake
             base.OnHandleCreated(e);
             dwmRounded = Dwm.Style(Handle, Theme.Border);
             UpdateRegion();
+            Guid display = Native.GUID_CONSOLE_DISPLAY_STATE;
+            powerNotify = Native.RegisterPowerSettingNotification(Handle, ref display, 0);
         }
 
         void UpdateRegion()
@@ -276,9 +278,10 @@ namespace Dioxebec.Wake
         void ApplyPower()
         {
             uint f = Native.ES_CONTINUOUS;
-            if (keepAwake || black) f |= Native.ES_SYSTEM_REQUIRED | Native.ES_DISPLAY_REQUIRED;
+            if (keepAwake || screenOff) f |= Native.ES_SYSTEM_REQUIRED;   // the PC stays awake
+            if (keepAwake && !screenOff) f |= Native.ES_DISPLAY_REQUIRED; // the screen stays on
             Native.SetThreadExecutionState(f);
-            string state = black ? "black screen on" : keepAwake ? "keeping PC awake" : "idle";
+            string state = screenOff ? "screen off, PC awake" : keepAwake ? "keeping PC awake" : "idle";
             tray.Text = "Dioxebec Wake - " + state;
             Invalidate();
         }
@@ -291,66 +294,61 @@ namespace Dioxebec.Wake
             StartAnim();
         }
 
-        // ---------- black screen: ends only on a mouse click on the black area
+        // ---------- turn off screen: the display goes fully off while the PC stays awake.
+        // Windows turns the display back on at the next mouse move, click or key press,
+        // and the switch then flips back off by itself.
 
-        void EnterBlack()
+        void TurnScreenOff()
         {
-            if (black) return;
-            black = true;
+            screenOff = true;
+            offSent = false;
+            displayWentOff = false;
+            screenOffTick = Environment.TickCount;
             ApplyPower();
-            Brightness.Dim();
             StartAnim();
-
-            Screen[] screens = Screen.AllScreens;
-            blackForms = new BlackForm[screens.Length];
-            BlackForm primary = null;
-            for (int i = 0; i < screens.Length; i++)
-            {
-                BlackForm bf = new BlackForm(screens[i].Bounds, screens[i].Primary);
-                bf.Clicked += delegate { BeginInvoke(new MethodInvoker(ExitBlack)); };
-                blackForms[i] = bf;
-                bf.Show();
-                if (screens[i].Primary) primary = bf;
-            }
-            if (primary != null)
-            {
-                primary.Activate();
-                Native.SetForegroundWindow(primary.Handle);
-            }
-            BringWidgetToTop();
-
-            blackStartTick = Environment.TickCount;
-            blackArmed = false;
-            blackTimer.Start();
+            screenTimer.Start(); // short pause first, so the click on the switch has finished
         }
 
-        void BlackTick()
+        void ScreenBackOn()
         {
-            if (!black) return;
-            if (!blackArmed && Environment.TickCount - blackStartTick >= 400)
-            {
-                // short delay so a double-click on the toggle doesn't instantly undo it
-                blackArmed = true;
-                foreach (BlackForm bf in blackForms) bf.Armed = true;
-            }
-            BringWidgetToTop();
+            if (!screenOff) return;
+            screenOff = false;
+            screenTimer.Stop();
+            ApplyPower();
+            StartAnim();
         }
 
-        void ExitBlack()
+        void ScreenTick()
         {
-            if (!black) return;
-            black = false;
-            blackTimer.Stop();
-            if (blackForms != null)
+            if (!screenOff) { screenTimer.Stop(); return; }
+            int elapsed = Environment.TickCount - screenOffTick;
+            if (!offSent && elapsed >= 600)
             {
-                BlackForm[] forms = blackForms;
-                blackForms = null;
-                foreach (BlackForm bf in forms) bf.Armed = false;
-                foreach (BlackForm bf in forms) { bf.AllowClose = true; bf.Close(); bf.Dispose(); }
+                offSent = true;
+                Native.SendMessage(Handle, Native.WM_SYSCOMMAND, new IntPtr(Native.SC_MONITORPOWER), new IntPtr(2));
             }
-            ApplyPower();
-            Brightness.Restore();
-            StartAnim();
+            // Windows never reported the display going off (blocked by a policy?): give up.
+            if (!displayWentOff && elapsed >= 6000) ScreenBackOn();
+        }
+
+        // Windows tells us when the display turns off and on again.
+        void OnDisplayState(int state)
+        {
+            if (!screenOff) return;
+            if (state == 0) { displayWentOff = true; screenTimer.Stop(); }  // off
+            else if (state == 1 && displayWentOff) ScreenBackOn();          // on again
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            // WM_POWERBROADCAST / PBT_POWERSETTINGCHANGE with GUID_CONSOLE_DISPLAY_STATE
+            if (m.Msg == 0x0218 && m.WParam.ToInt64() == 0x8013 && m.LParam != IntPtr.Zero)
+            {
+                Guid g = (Guid)Marshal.PtrToStructure(m.LParam, typeof(Guid));
+                if (g == Native.GUID_CONSOLE_DISPLAY_STATE)
+                    OnDisplayState(Marshal.ReadInt32(m.LParam, 20)); // 0 off, 1 on, 2 dimmed
+            }
+            base.WndProc(ref m);
         }
 
         // ---------- animation
@@ -367,7 +365,7 @@ namespace Dioxebec.Wake
 
         void AnimTick()
         {
-            float t0 = keepAwake ? 1 : 0, t1 = black ? 1 : 0;
+            float t0 = keepAwake ? 1 : 0, t1 = screenOff ? 1 : 0;
             knob0 = Approach(knob0, t0);
             knob1 = Approach(knob1, t1);
             Invalidate();
@@ -497,7 +495,7 @@ namespace Dioxebec.Wake
                 case "grip": SetMode(Mode.Full); break;
                 case "close": Close(); break;
                 case "row0": ToggleKeepAwake(); break;
-                case "row1": if (black) ExitBlack(); else EnterBlack(); break;
+                case "row1": if (screenOff) ScreenBackOn(); else TurnScreenOff(); break;
             }
         }
 
@@ -542,12 +540,12 @@ namespace Dioxebec.Wake
                     g.FillRectangle(b, 0, 0, w, h);
             Brand.Draw(g, RF(6, 5, BUB - 12, BUB - 12), true);
 
-            // status dot: green while keeping awake / black screen
+            // status dot: green while the PC is kept awake
             float d = 12 * k;
             RectangleF dot = new RectangleF(w - d - 4 * k, h - d - 4 * k, d, d);
             using (SolidBrush ring = new SolidBrush(Theme.Bg))
                 g.FillEllipse(ring, RectangleF.Inflate(dot, 2 * k, 2 * k));
-            using (SolidBrush fill = new SolidBrush((keepAwake || black) ? Theme.Green : Color.FromArgb(110, 110, 126)))
+            using (SolidBrush fill = new SolidBrush((keepAwake || screenOff) ? Theme.Green : Color.FromArgb(110, 110, 126)))
                 g.FillEllipse(fill, dot);
         }
 
@@ -568,7 +566,7 @@ namespace Dioxebec.Wake
             }
 
             DrawRow(g, 0, HEAD * k, ROW * k, "Keep PC awake", 16 * k, 16 * k, knob0);
-            DrawRow(g, 1, (HEAD + ROW) * k, ROW * k, "Black screen", 16 * k, 16 * k, knob1);
+            DrawRow(g, 1, (HEAD + ROW) * k, ROW * k, "Turn off screen", 16 * k, 16 * k, knob1);
         }
 
         // Buttons only: a grip strip (click to expand, drag to move) and two icon + switch rows.
@@ -686,69 +684,13 @@ namespace Dioxebec.Wake
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
-            ExitBlack();
-            Brightness.RestoreNow(); // synchronously, before the process ends
+            if (powerNotify != IntPtr.Zero) Native.UnregisterPowerSettingNotification(powerNotify);
             SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
             Native.SetThreadExecutionState(Native.ES_CONTINUOUS); // let Windows sleep normally again
             tray.Visible = false;
             tray.Dispose();
             trayIcon.Dispose();
             base.OnFormClosed(e);
-        }
-    }
-
-    // A borderless black window covering one monitor. The widget stays above it and the
-    // mouse cursor stays visible. Moving the mouse or typing does nothing; only a mouse
-    // click on the black area ends it.
-    class BlackForm : Form
-    {
-        public bool Armed, AllowClose;
-        public event EventHandler Clicked;
-        readonly bool activate;
-
-        public BlackForm(Rectangle bounds, bool activate)
-        {
-            this.activate = activate;
-            FormBorderStyle = FormBorderStyle.None;
-            BackColor = Color.Black;
-            ShowInTaskbar = false;
-            TopMost = true;
-            StartPosition = FormStartPosition.Manual;
-            Bounds = bounds;
-            Text = "Dioxebec Wake";
-        }
-
-        protected override bool ShowWithoutActivation { get { return !activate; } }
-
-        protected override CreateParams CreateParams
-        {
-            get
-            {
-                CreateParams cp = base.CreateParams;
-                cp.ExStyle |= 0x80; // TOOLWINDOW: no Alt+Tab entry
-                return cp;
-            }
-        }
-
-        protected override void WndProc(ref Message m)
-        {
-            switch (m.Msg)
-            {
-                case 0x0201: // WM_LBUTTONDOWN
-                case 0x0204: // WM_RBUTTONDOWN
-                case 0x0207: // WM_MBUTTONDOWN
-                case 0x020B: // WM_XBUTTONDOWN
-                    if (Armed && Clicked != null) Clicked(this, EventArgs.Empty);
-                    break;
-            }
-            base.WndProc(ref m);
-        }
-
-        // Alt+F4 must not close it; only a click does.
-        protected override void OnFormClosing(FormClosingEventArgs e)
-        {
-            if (!AllowClose && e.CloseReason == CloseReason.UserClosing) e.Cancel = true;
-            base.OnFormClosing(e);
         }
     }
 }

@@ -43,18 +43,15 @@ unrestricted internet, no chat). Expected rating: **Everyone / 3+**.
 
 ## 4. Packages
 
-1. Delete any failed upload (e.g. a `.exe`) first.
-2. Drag `dist\DioxebecWake_1.2.0.0_x64.msix` onto the upload box.
+1. Delete any earlier upload first.
+2. Drag `dist\DioxebecWake_1.3.0.0_x64.msix` onto the upload box.
 3. Device family availability: tick **Windows 10/11 Desktop** only.
 
 ## Submission options – restricted capability
 
-The package declares `runFullTrust` (every desktop app packaged as MSIX does). If Partner
-Center asks why, paste:
+Paste this into "Why do you need the runFullTrust capability":
 ```
-Dioxebec Wake is a desktop (Win32) app packaged as MSIX. runFullTrust is required to run the
-desktop executable: it shows an always-on-top widget and tray icon and calls
-SetThreadExecutionState to keep the PC awake. It does not access the network or user data.
+Dioxebec Wake is a Win32 desktop app (.NET Framework) packaged as MSIX. runFullTrust is required to run its desktop executable. It shows an always-on-top widget and a tray icon, calls the Windows SetThreadExecutionState API to keep the PC awake, and can turn the display off (SC_MONITORPOWER) while the PC stays awake. The app does not access the network, files or any user data.
 ```
 
 The Store version starts with Windows only if the user enables it in
@@ -69,51 +66,39 @@ Dioxebec Wake
 
 **Short description**
 ```
-Keep your PC awake with one switch, or black out the screen while it keeps running.
+Keep your PC awake with one switch, or turn the screen off while it keeps running.
 ```
 
 **Description**
 ```
-Dioxebec Wake keeps your Windows PC awake with one switch.
+Dioxebec Wake keeps your PC awake with one switch.
 
-A small widget sits in the bottom-right corner, above the taskbar, with two switches:
+A small widget sits above the taskbar with two switches:
 
-• Keep PC awake – stops Windows from going to sleep and from turning off the screen. Perfect for long downloads, renders, backups, presentations or remote sessions.
+• Keep PC awake – stops Windows from sleeping or turning off the screen. Great for downloads, renders and presentations.
 
-• Black screen – turns every monitor black while your PC keeps running. Your mouse pointer and the widget stay visible, and one click anywhere brings the screen back. Moving the mouse or typing won't wake it by accident.
+• Turn off screen – switches the display off while the PC keeps running. Move the mouse or press a key to turn it back on.
 
-Make it yours:
-• Drag the widget anywhere on screen
-• Resize it from any corner, or with Ctrl + mouse wheel
-• Collapse it to just the two switches, or minimize it to a tiny logo button
-• Control everything from the tray icon
-• Optionally start it with Windows
-
-Light and private:
-• No admin rights needed
-• No internet connection, no ads, no tracking, no data collected
-• Uses the standard Windows power API, so your power plan is never changed. Turn it off or close the app and Windows goes back to normal.
+Drag it anywhere, resize it, or collapse it to just the switches. No ads, no tracking, no data collected.
 ```
 
 **What's new in this version**
 ```
-• New "buttons only" view: collapse the widget to just the two switches
-• Minimize the widget to a small logo button with a status dot
+• New "Turn off screen" switch: display off, PC stays awake
+• Collapse the widget to just the two switches, or minimize it to a small logo button
 • Resize the widget from any corner or with Ctrl + mouse wheel
 • Close button in the widget
-• Black screen now wakes only on a mouse click, not on mouse movement
 ```
 
 **Product features** (one per line in Partner Center)
 ```
 Keep your PC from sleeping with one switch
-Black screen mode: display off, PC stays on
-Click anywhere to wake the screen
+Turn the screen off while the PC stays awake
 Floating widget that stays on top
 Drag, resize, collapse or minimize the widget
 Tray icon controls
 Optional start with Windows
-No admin rights, no internet, no data collected
+No ads, no tracking, no data collected
 ```
 
 **Search terms** (max 7)
@@ -124,7 +109,7 @@ caffeine
 stay awake
 no sleep
 screen off
-black screen
+turn off screen
 ```
 
 **Copyright and trademark info**
@@ -135,23 +120,23 @@ black screen
 **Screenshots** (Desktop) – upload in this order from `store-assets\screenshots\`:
 1. `1-keep-awake.png` – "Keep your PC awake with one switch"
 2. `2-views.png` – "Full, buttons only, or tiny"
-3. `3-black-screen.png` – "Black screen: display dark, PC on"
-4. `4-install.png` – "Quick install, no admin rights"
+3. `3-screen-off.png` – "Screen off, PC on"
 
-**Store logos** – from `store-assets\store-art\`:
+(`4-install.png` shows the GitHub installer, which Store customers never see – leave it out.)
+
+**Store display images** – from `store-assets\store-art\`:
 
 | Partner Center slot | File |
 |---|---|
-| 1:1 Box art / Store logo | `box-art-2160x2160.png` (also `box-art-1080x1080.png`, `box-art-300x300.png`) |
-| 2:3 Poster art | `poster-art-1440x2160.png` |
-| 16:9 Super hero art | `hero-art-3840x2160.png` |
+| 1:1 App tile icon 300 x 300 | `app-tile-300x300.png` |
+| 1:1 150 x 150 | `app-tile-150x150.png` |
+| 1:1 71 x 71 | `app-tile-71x71.png` |
+| 2:3 Poster art (optional) | `poster-art-1440x2160.png` |
+| 1:1 Box art (optional) | `box-art-2160x2160.png` |
+| 16:9 Super hero art (optional) | `hero-art-3840x2160.png` |
 
-## 6. Submission options
+## 6. Notes for certification (optional)
 
-Notes for certification (optional but helps):
 ```
-Free utility. The installer is a per-user EXE that supports silent install with /S.
-After install, a widget appears in the bottom-right corner of the screen. "Keep PC awake" prevents sleep
-via SetThreadExecutionState. "Black screen" shows a black full-screen window; click anywhere to exit it.
-Uninstall from Settings > Apps. No network access, no account, no data collection.
+Free utility. After launch, a widget appears in the bottom-right corner of the screen. "Keep PC awake" prevents sleep via SetThreadExecutionState. "Turn off screen" turns the display off while the PC stays awake; move the mouse or press a key to turn it back on. No network access, no account, no data collection.
 ```

@@ -6,7 +6,7 @@ $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 function Invoke-Csc { & $csc /nologo /codepage:65001 /nowarn:649,169 @args; if ($LASTEXITCODE) { throw "csc failed" } }
 
 $common = @('/target:winexe', '/win32manifest:src\app.manifest', '/resource:obj\logo.png,logo.png',
-            '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:System.Management.dll', '/main:Dioxebec.Wake.AssetGen')
+            '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/main:Dioxebec.Wake.AssetGen')
 
 Invoke-Csc @common /define:SETUP /out:obj\AssetGenSetup.exe src\AssetGen.cs src\Setup.cs src\Shared.cs
 Invoke-Csc @common /out:obj\AssetGen.exe src\AssetGen.cs src\DioxebecWake.cs src\Widget.cs src\Shared.cs
