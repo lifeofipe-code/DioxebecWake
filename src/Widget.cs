@@ -9,11 +9,14 @@ using Microsoft.Win32;
 namespace Dioxebec.Wake
 {
     // The floating widget. Full mode: header (logo, title, minimise, close) + two toggle rows.
-    // Mini mode: a small logo bubble. Drag anywhere to move; drag a corner (or Ctrl+wheel) to resize.
+    // Mini mode: a small tab docked in the bottom-right corner above the taskbar, with open and exit buttons.
+    // Drag anywhere to move; drag a corner (or Ctrl+wheel) to resize.
     class WidgetForm : Form
     {
         // layout in logical pixels at zoom 1.0
-        const int W = 262, HEAD = 28, ROW = 44, H = HEAD + 2 * ROW, BUB = 48, GRIP = 12;
+        const int W = 262, HEAD = 28, ROW = 44, H = HEAD + 2 * ROW, GRIP = 12;
+        // minimized tab: logo + open button, exit button
+        const int TW = 80, TH = 28, TOPEN = 52;
         // collapsed: grip strip + two icon/switch rows
         const int CW = 106, CGRIP = 14, CROW = 40, CH = CGRIP + 2 * CROW;
         const float ZMin = 0.7f, ZMax = 2.0f;
@@ -69,7 +72,9 @@ namespace Dioxebec.Wake
             knob0 = keepAwake ? 1 : 0;
 
             int x = Settings.GetInt("X", int.MinValue), y = Settings.GetInt("Y", int.MinValue);
-            Location = (x == int.MinValue || y == int.MinValue) ? DefaultPosition() : ClampPoint(new Point(x, y));
+            Location = mini ? DockedPosition()
+                     : (x == int.MinValue || y == int.MinValue) ? DefaultPosition() : ClampPoint(new Point(x, y));
+            UpdateRegion(); // the handle already exists (CreateGraphics above), so apply the shape for the saved view
 
             animTimer = new System.Windows.Forms.Timer();
             animTimer.Interval = 15;
@@ -157,8 +162,8 @@ namespace Dioxebec.Wake
         int R(float v) { return (int)Math.Round(v * k); }
         RectangleF RF(float x, float y, float w, float h) { return new RectangleF(x * k, y * k, w * k, h * k); }
 
-        int BaseW { get { return mode == Mode.Mini ? BUB : mode == Mode.Collapsed ? CW : W; } }
-        int BaseH { get { return mode == Mode.Mini ? BUB : mode == Mode.Collapsed ? CH : H; } }
+        int BaseW { get { return mode == Mode.Mini ? TW : mode == Mode.Collapsed ? CW : W; } }
+        int BaseH { get { return mode == Mode.Mini ? TH : mode == Mode.Collapsed ? CH : H; } }
         Size CurrentSize() { return new Size(R(BaseW), R(BaseH)); }
 
         void RebuildFonts()
@@ -192,7 +197,24 @@ namespace Dioxebec.Wake
 
         void UpdateRegion()
         {
-            if (dwmRounded || !IsHandleCreated) return;
+            if (!IsHandleCreated) return;
+            if (dwmRounded) Dwm.Round(Handle, !mini);
+            if (mini)
+            {
+                // the tab sits in the screen corner: only its top-left corner is rounded
+                float w = ClientSize.Width, h = ClientSize.Height, r = 10 * k;
+                using (GraphicsPath p = new GraphicsPath())
+                {
+                    p.AddArc(0, 0, 2 * r, 2 * r, 180, 90);
+                    p.AddLine(r, 0, w, 0);
+                    p.AddLine(w, 0, w, h);
+                    p.AddLine(w, h, 0, h);
+                    p.CloseFigure();
+                    Region = new Region(p);
+                }
+                return;
+            }
+            if (dwmRounded) { Region = null; return; }
             using (GraphicsPath p = Gfx.RoundRect(new RectangleF(0, 0, ClientSize.Width, ClientSize.Height), 12 * k))
                 Region = new Region(p);
         }
@@ -203,6 +225,14 @@ namespace Dioxebec.Wake
         {
             Rectangle wa = Screen.PrimaryScreen.WorkingArea; // above the taskbar
             return new Point(wa.Right - Width - (int)(12 * s), wa.Bottom - Height - (int)(12 * s));
+        }
+
+        // Minimized: flush with the right edge, right on top of the taskbar.
+        Point DockedPosition()
+        {
+            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            Size sz = CurrentSize();
+            return new Point(wa.Right - sz.Width, wa.Bottom - sz.Height);
         }
 
         Rectangle ClampRect(Rectangle r)
@@ -217,6 +247,7 @@ namespace Dioxebec.Wake
 
         void SavePosition()
         {
+            if (mini) return; // X/Y keep the full widget's place while minimized
             Settings.SetInt("X", Location.X);
             Settings.SetInt("Y", Location.Y);
         }
@@ -235,13 +266,30 @@ namespace Dioxebec.Wake
         void SetMode(Mode value)
         {
             if (mode == value) return;
-            if (value == Mode.Mini) lastMode = mode; // remember what to restore to
+            bool wasMini = mini;
+            if (value == Mode.Mini) { lastMode = mode; SavePosition(); } // remember what and where to restore to
             else lastMode = value;
             mode = value;
             hover = "";
+            Cursor = Cursors.Default;
             Settings.SetInt("Mode", (int)mode);
             Settings.SetInt("LastMode", (int)lastMode);
-            ApplySizeKeepCorner();
+            if (mini)
+            {
+                Bounds = new Rectangle(DockedPosition(), CurrentSize());
+                UpdateRegion();
+                Invalidate();
+            }
+            else if (wasMini)
+            {
+                // back to where the widget was before minimizing
+                int x = Settings.GetInt("X", int.MinValue), y = Settings.GetInt("Y", int.MinValue);
+                ClientSize = CurrentSize();
+                Location = (x == int.MinValue || y == int.MinValue) ? DefaultPosition() : ClampPoint(new Point(x, y));
+                UpdateRegion();
+                Invalidate();
+            }
+            else ApplySizeKeepCorner();
         }
 
         void SetZoom(float value)
@@ -256,13 +304,13 @@ namespace Dioxebec.Wake
 
         void OnDisplayChanged(object sender, EventArgs e)
         {
-            if (IsHandleCreated) BeginInvoke(new MethodInvoker(delegate { Location = ClampPoint(Location); }));
+            if (IsHandleCreated) BeginInvoke(new MethodInvoker(delegate { Location = mini ? DockedPosition() : ClampPoint(Location); }));
         }
 
         public void ShowWidget()
         {
             if (!Visible) Show();
-            Location = ClampPoint(Location);
+            Location = mini ? DockedPosition() : ClampPoint(Location);
             BringWidgetToTop();
         }
 
@@ -392,7 +440,7 @@ namespace Dioxebec.Wake
 
         string HitAt(Point p)
         {
-            if (mini) return "bubble";
+            if (mini) return p.X < R(TOPEN) ? "open" : "close";
             if (mode == Mode.Collapsed)
             {
                 if (p.Y < R(CGRIP)) return "grip";
@@ -432,7 +480,7 @@ namespace Dioxebec.Wake
             base.OnMouseMove(e);
             Point c = Cursor.Position;
 
-            if (drag == Drag.Pending && (Math.Abs(c.X - downCursor.X) > 4 * s || Math.Abs(c.Y - downCursor.Y) > 4 * s))
+            if (drag == Drag.Pending && !mini && (Math.Abs(c.X - downCursor.X) > 4 * s || Math.Abs(c.Y - downCursor.Y) > 4 * s))
                 drag = Drag.Move;
 
             if (drag == Drag.Move)
@@ -489,7 +537,7 @@ namespace Dioxebec.Wake
 
             switch (HitAt(e.Location))
             {
-                case "bubble": SetMode(lastMode); break;
+                case "open": SetMode(lastMode); break;
                 case "min": SetMode(Mode.Mini); break;
                 case "collapse": SetMode(Mode.Collapsed); break;
                 case "grip": SetMode(Mode.Full); break;
@@ -523,30 +571,60 @@ namespace Dioxebec.Wake
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             float w = ClientSize.Width, h = ClientSize.Height;
 
-            if (mode == Mode.Mini) PaintBubble(g, w, h);
+            if (mode == Mode.Mini) PaintTab(g, w, h);
             else if (mode == Mode.Collapsed) PaintCollapsed(g, w, h);
             else PaintFull(g, w, h);
 
-            if (!dwmRounded)
+            if (mini)
+                using (Pen pen = new Pen(Theme.Border, 1))
+                {
+                    float r = 10 * k;
+                    g.DrawArc(pen, 0.5f, 0.5f, 2 * r, 2 * r, 180, 90);
+                    g.DrawLine(pen, r, 0.5f, w, 0.5f);
+                    g.DrawLine(pen, 0.5f, r, 0.5f, h);
+                }
+            else if (!dwmRounded)
                 using (GraphicsPath path = Gfx.RoundRect(new RectangleF(0.5f, 0.5f, w - 1.5f, h - 1.5f), 12 * k))
                 using (Pen pen = new Pen(Theme.Border, 1))
                     g.DrawPath(pen, path);
         }
 
-        void PaintBubble(Graphics g, float w, float h)
+        // Minimized tab: [logo + status dot, open ^] [exit x]
+        void PaintTab(Graphics g, float w, float h)
         {
-            if (hover == "bubble")
-                using (SolidBrush b = new SolidBrush(Color.FromArgb(16, 255, 255, 255)))
-                    g.FillRectangle(b, 0, 0, w, h);
-            Brand.Draw(g, RF(6, 5, BUB - 12, BUB - 12), true);
+            float split = TOPEN * k;
+            if (hover == "open")
+                using (SolidBrush b = new SolidBrush(Color.FromArgb(22, 255, 255, 255)))
+                    g.FillRectangle(b, 0, 0, split, h);
+            if (hover == "close")
+                using (SolidBrush b = new SolidBrush(Color.FromArgb(196, 43, 28)))
+                    g.FillRectangle(b, split, 0, w - split, h);
 
+            Brand.Draw(g, RF(8, 5, 20, 18), true);
             // status dot: green while the PC is kept awake
-            float d = 12 * k;
-            RectangleF dot = new RectangleF(w - d - 4 * k, h - d - 4 * k, d, d);
+            float d = 7 * k;
+            RectangleF dot = new RectangleF(24 * k, 17 * k, d, d);
             using (SolidBrush ring = new SolidBrush(Theme.Bg))
-                g.FillEllipse(ring, RectangleF.Inflate(dot, 2 * k, 2 * k));
+                g.FillEllipse(ring, RectangleF.Inflate(dot, 1.5f * k, 1.5f * k));
             using (SolidBrush fill = new SolidBrush((keepAwake || screenOff) ? Theme.Green : Color.FromArgb(110, 110, 126)))
                 g.FillEllipse(fill, dot);
+
+            using (Pen sep = new Pen(Theme.Line, Math.Max(1f, s)))
+                g.DrawLine(sep, split, 6 * k, split, h - 6 * k);
+
+            using (Pen pen = new Pen(Color.White, Math.Max(1f, 1.5f * k)))
+            {
+                pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round; pen.LineJoin = LineJoin.Round;
+                // open: chevron up
+                float cx = 41 * k, cy = h / 2f, a = 4.5f * k;
+                if (hover != "open") pen.Color = Theme.SubText;
+                g.DrawLines(pen, new PointF[] { new PointF(cx - a, cy + a / 2), new PointF(cx, cy - a / 2), new PointF(cx + a, cy + a / 2) });
+                // exit: x
+                pen.Color = hover == "close" ? Color.White : Theme.SubText;
+                cx = split + (w - split) / 2f; a = 4f * k;
+                g.DrawLine(pen, cx - a, cy - a, cx + a, cy + a);
+                g.DrawLine(pen, cx - a, cy + a, cx + a, cy - a);
+            }
         }
 
         void PaintFull(Graphics g, float w, float h)

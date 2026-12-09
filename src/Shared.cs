@@ -138,5 +138,12 @@ namespace Dioxebec.Wake
             }
             catch { return false; }
         }
+
+        // Windows 11: round all corners (true) or none (false, the window uses its own region).
+        public static void Round(IntPtr hwnd, bool round)
+        {
+            try { int pref = round ? 2 : 1; DwmSetWindowAttribute(hwnd, 33, ref pref, 4); }
+            catch { }
+        }
     }
 }

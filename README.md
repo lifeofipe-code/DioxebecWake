@@ -13,7 +13,7 @@
 
 - Sits in the bottom-right corner above the taskbar and stays on top. Clicking it never steals focus.
 - **Drag** it anywhere and **resize** it from any corner (or Ctrl + mouse wheel).
-- Three views: **Full**, **Buttons only** (just the two switches) and **Minimized** (a small logo button with a status dot).
+- Three views: **Full**, **Buttons only** (just the two switches) and **Minimized** (a small tab in the bottom-right corner with a status dot, open and exit buttons).
 - Tray icon with Show/Hide, Collapse, Minimize, Reset size and position, Start with Windows and Exit.
 - Remembers its position, size, view and your Keep awake choice.
 - No admin rights, no internet, no data collected. Under 1 MB.
