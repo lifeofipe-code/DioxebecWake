@@ -1,4 +1,4 @@
-# Builds the Microsoft Store package: dist\DioxebecWake_<version>_x64.msix
+# Builds the Microsoft Store package: store\DioxebecWake_<version>_x64.msix
 # Fill in msix\identity.psd1 first (values from Partner Center > Product Identity).
 # The Store signs the package itself, so no certificate is needed for submission.
 $ErrorActionPreference = 'Stop'
@@ -39,7 +39,8 @@ if ($LASTEXITCODE) { throw "makepri createconfig failed" }
 if ($LASTEXITCODE) { throw "makepri new failed" }
 
 # 4. pack
-$msix = "dist\DioxebecWake_$($id.Version)_x64.msix"
+New-Item -ItemType Directory -Force store | Out-Null
+$msix = "store\DioxebecWake_$($id.Version)_x64.msix"
 & $makeappx pack /d $layout /p $msix /o | Out-Null
 if ($LASTEXITCODE) { throw "makeappx pack failed" }
 Get-Item $msix | Select-Object Name, Length

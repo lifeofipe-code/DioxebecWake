@@ -1,7 +1,7 @@
 # Microsoft Store submission – Dioxebec Wake 1.2.0
 
 Copy-paste values for Partner Center (product ID 9P40FMJNCR8L). This product is an
-**MSIX** product: you upload `dist\DioxebecWake_1.2.0.0_x64.msix`. The Store signs MSIX
+**MSIX** product: you upload `store\DioxebecWake_1.3.0.0_x64.msix`. The Store signs MSIX
 packages itself, so no code-signing certificate is needed. (The GitHub release keeps the
 EXE installer with the wizard.)
 
@@ -44,7 +44,7 @@ unrestricted internet, no chat). Expected rating: **Everyone / 3+**.
 ## 4. Packages
 
 1. Delete any earlier upload first.
-2. Drag `dist\DioxebecWake_1.3.0.0_x64.msix` onto the upload box.
+2. Drag `store\DioxebecWake_1.3.0.0_x64.msix` onto the upload box.
 3. Device family availability: tick **Windows 10/11 Desktop** only.
 
 ## Submission options – restricted capability
