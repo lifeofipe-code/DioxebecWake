@@ -9,7 +9,7 @@ using Microsoft.Win32;
 namespace Dioxebec.Wake
 {
     // The floating widget. Full mode: header (logo, title, minimise, close) + two toggle rows.
-    // Mini mode: a small tab docked in the bottom-right corner above the taskbar, with open and exit buttons.
+    // Mini mode: a small tab on top of the taskbar (bottom-right by default, drag to slide it along), with open and exit buttons.
     // Drag anywhere to move; drag a corner (or Ctrl+wheel) to resize.
     class WidgetForm : Form
     {
@@ -37,7 +37,7 @@ namespace Dioxebec.Wake
 
         Mode mode = Mode.Full, lastMode = Mode.Full; // lastMode: what Restore returns to
         bool mini { get { return mode == Mode.Mini; } }
-        bool keepAwake, screenOff, dwmRounded;
+        bool keepAwake, screenOff, dwmRounded, preview;
         float knob0, knob1;
         string hover = "";
 
@@ -45,7 +45,7 @@ namespace Dioxebec.Wake
         int corner;            // 0 TL, 1 TR, 2 BL, 3 BR
         Point downCursor, downLocation, anchor;
 
-        int screenOffTick;
+        int screenOffTick, miniOffset;
         bool offSent, displayWentOff;
         IntPtr powerNotify = IntPtr.Zero;
 
@@ -62,6 +62,7 @@ namespace Dioxebec.Wake
             using (Graphics g = CreateGraphics()) s = g.DpiX / 96f;
             z = Math.Max(ZMin, Math.Min(ZMax, Settings.GetInt("Zoom", 100) / 100f));
             k = s * z;
+            miniOffset = Math.Max(0, Settings.GetInt("MiniOffset", 0));
             int m = Settings.GetInt("Mode", Settings.GetInt("Mini", 0) == 1 ? 2 : 0);
             mode = m == 1 ? Mode.Collapsed : m == 2 ? Mode.Mini : Mode.Full;
             lastMode = Settings.GetInt("LastMode", 0) == 1 ? Mode.Collapsed : Mode.Full;
@@ -151,7 +152,7 @@ namespace Dioxebec.Wake
             StartPosition = FormStartPosition.Manual;
             Location = new Point(-20000, -20000);
             using (Graphics g = CreateGraphics()) s = g.DpiX / 96f;
-            z = zoom; k = s * z;
+            z = zoom; k = s * z; preview = true;
             mode = (Mode)previewMode;
             keepAwake = awake; screenOff = screenOffOn;
             knob0 = awake ? 1 : 0; knob1 = screenOffOn ? 1 : 0;
@@ -201,17 +202,10 @@ namespace Dioxebec.Wake
             if (dwmRounded) Dwm.Round(Handle, !mini);
             if (mini)
             {
-                // the tab sits in the screen corner: only its top-left corner is rounded
-                float w = ClientSize.Width, h = ClientSize.Height, r = 10 * k;
-                using (GraphicsPath p = new GraphicsPath())
-                {
-                    p.AddArc(0, 0, 2 * r, 2 * r, 180, 90);
-                    p.AddLine(r, 0, w, 0);
-                    p.AddLine(w, 0, w, h);
-                    p.AddLine(w, h, 0, h);
-                    p.CloseFigure();
+                // the tab stands on the taskbar: top corners rounded, except one against a screen edge
+                using (GraphicsPath p = TabPath(0, 0, ClientSize.Width, ClientSize.Height))
                     Region = new Region(p);
-                }
+                Invalidate();
                 return;
             }
             if (dwmRounded) { Region = null; return; }
@@ -227,12 +221,29 @@ namespace Dioxebec.Wake
             return new Point(wa.Right - Width - (int)(12 * s), wa.Bottom - Height - (int)(12 * s));
         }
 
-        // Minimized: flush with the right edge, right on top of the taskbar.
+        // Minimized: right on top of the taskbar, flush with the right edge unless the user
+        // slid it along (miniOffset = gap to the right edge, in pixels).
         Point DockedPosition()
         {
             Rectangle wa = Screen.PrimaryScreen.WorkingArea;
             Size sz = CurrentSize();
-            return new Point(wa.Right - sz.Width, wa.Bottom - sz.Height);
+            int x = Math.Max(wa.Left, Math.Min(wa.Right - sz.Width, wa.Right - sz.Width - miniOffset));
+            return new Point(x, wa.Bottom - sz.Height);
+        }
+
+        // Outline of the minimized tab; a corner against a screen edge stays square.
+        GraphicsPath TabPath(float x, float y, float w, float h)
+        {
+            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            bool roundL = preview || Left > wa.Left, roundR = preview || Right < wa.Right;
+            float r = 10 * k;
+            GraphicsPath p = new GraphicsPath();
+            if (roundL) p.AddArc(x, y, 2 * r, 2 * r, 180, 90); else p.AddLine(x, y + h, x, y);
+            if (roundR) p.AddArc(x + w - 2 * r, y, 2 * r, 2 * r, 270, 90); else p.AddLine(x + w, y, x + w, y);
+            p.AddLine(x + w, roundR ? y + r : y, x + w, y + h);
+            p.AddLine(x + w, y + h, x, y + h);
+            p.CloseFigure();
+            return p;
         }
 
         Rectangle ClampRect(Rectangle r)
@@ -480,9 +491,18 @@ namespace Dioxebec.Wake
             base.OnMouseMove(e);
             Point c = Cursor.Position;
 
-            if (drag == Drag.Pending && !mini && (Math.Abs(c.X - downCursor.X) > 4 * s || Math.Abs(c.Y - downCursor.Y) > 4 * s))
+            if (drag == Drag.Pending && (Math.Abs(c.X - downCursor.X) > 4 * s || Math.Abs(c.Y - downCursor.Y) > 4 * s))
                 drag = Drag.Move;
 
+            if (drag == Drag.Move && mini)
+            {
+                // slide along the taskbar only
+                Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+                miniOffset = Math.Max(0, wa.Right - Width - (downLocation.X + c.X - downCursor.X));
+                Location = DockedPosition();
+                UpdateRegion();
+                return;
+            }
             if (drag == Drag.Move)
             {
                 Location = ClampPoint(new Point(downLocation.X + c.X - downCursor.X, downLocation.Y + c.Y - downCursor.Y));
@@ -525,7 +545,11 @@ namespace Dioxebec.Wake
 
             Drag d = drag;
             drag = Drag.None;
-            if (d == Drag.Move) { SavePosition(); return; }
+            if (d == Drag.Move)
+            {
+                if (mini) Settings.SetInt("MiniOffset", miniOffset); else SavePosition();
+                return;
+            }
             if (d == Drag.Resize)
             {
                 Location = ClampPoint(Location);
@@ -577,12 +601,8 @@ namespace Dioxebec.Wake
 
             if (mini)
                 using (Pen pen = new Pen(Theme.Border, 1))
-                {
-                    float r = 10 * k;
-                    g.DrawArc(pen, 0.5f, 0.5f, 2 * r, 2 * r, 180, 90);
-                    g.DrawLine(pen, r, 0.5f, w, 0.5f);
-                    g.DrawLine(pen, 0.5f, r, 0.5f, h);
-                }
+                using (GraphicsPath path = TabPath(0.5f, 0.5f, w - 1f, h + 2f)) // bottom edge hidden below
+                    g.DrawPath(pen, path);
             else if (!dwmRounded)
                 using (GraphicsPath path = Gfx.RoundRect(new RectangleF(0.5f, 0.5f, w - 1.5f, h - 1.5f), 12 * k))
                 using (Pen pen = new Pen(Theme.Border, 1))
