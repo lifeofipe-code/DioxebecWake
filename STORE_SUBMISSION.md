@@ -1,7 +1,7 @@
 # Microsoft Store submission – Dioxebec Wake 1.2.0
 
 Copy-paste values for Partner Center (product ID 9P40FMJNCR8L). This product is an
-**MSIX** product: you upload `store\DioxebecWake_1.3.0.0_x64.msix`. The Store signs MSIX
+**MSIX** product: you upload `store\DioxebecWake_1.3.1.0_x64.msix`. The Store signs MSIX
 packages itself, so no code-signing certificate is needed. (The GitHub release keeps the
 EXE installer with the wizard.)
 
@@ -44,7 +44,7 @@ unrestricted internet, no chat). Expected rating: **Everyone / 3+**.
 ## 4. Packages
 
 1. Delete any earlier upload first.
-2. Drag `store\DioxebecWake_1.3.0.0_x64.msix` onto the upload box.
+2. Drag `store\DioxebecWake_1.3.1.0_x64.msix` onto the upload box.
 3. Device family availability: tick **Windows 10/11 Desktop** only.
 
 ## Submission options – restricted capability
@@ -85,7 +85,7 @@ Drag it anywhere, resize it, or collapse it to just the switches. No ads, no tra
 **What's new in this version**
 ```
 • New "Turn off screen" switch: display off, PC stays awake
-• Collapse the widget to just the two switches, or minimize it to a small logo button
+• Collapse the widget to just the two switches, or minimize it to a small tab on the taskbar that you can slide out of the way
 • Resize the widget from any corner or with Ctrl + mouse wheel
 • Close button in the widget
 ```
